@@ -11,6 +11,7 @@
     <p>Live eBay Pokémon Auction Feed</p>
   </header>
 
+  <!-- 🔧 Unified Controls Bar -->
   <div class="controls">
     <!-- 🔍 Search box -->
     <input type="text" id="searchBox" placeholder="Search by title...">
@@ -23,14 +24,20 @@
       <option value="zandgemporium">Zandgemporium</option>
     </select>
 
-<!-- 🃏 Filter dropdown -->
-<select id="pokemonFilter">
-  <option value="all">Show All</option>
-  <option value="pokemon">Show Only Pokémon</option>
-  <option value="psaPokemon" selected>Show Only PSA Pokémon</option>
-  <option value="psaAll">Show All PSA</option>
-</select>
+    <!-- 🔢 Sort selector -->
+    <select id="sortSelect">
+      <option value="endingSoonest" selected>Ending Soonest</option>
+      <option value="mostBids">Most Bids</option>
+      <option value="highestPrice">Highest Price</option>
+    </select>
 
+    <!-- 🃏 Pokémon filter -->
+    <select id="pokemonFilter">
+      <option value="all">Show All</option>
+      <option value="pokemon">Show Only Pokémon</option>
+      <option value="psaPokemon" selected>Show Only PSA Pokémon</option>
+      <option value="psaAll">Show All PSA</option>
+    </select>
 
     <!-- 📄 Page size selector -->
     <select id="pageSize">

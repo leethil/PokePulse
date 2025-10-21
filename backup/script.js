@@ -1,114 +1,91 @@
-// ---------- State ----------
-const state = {
-  all: [],
-  page: 1,
-  pageSize: 25,            // default page size
-  search: "",
-  store: "",               // "", "psa", "probstein123", "zandgemporium"
-  pokemonFilter: "psaPokemon" // "all" | "pokemon" | "psaPokemon" | "psaAll"
-};
+let allListings = [];
+let currentPage = 1;
+let pageSize = 25; // default rows per page
 
-// ---------- Utilities ----------
 function parseTimeToSeconds(str) {
   if (!str || typeof str !== "string") return Number.MAX_SAFE_INTEGER;
-
-  // Quick outs for funky values
-  const low = str.toLowerCase();
-  if (low.includes("ended")) return 0;
-  if (low.includes("just now")) return 1;
-
-  let h = 0, m = 0, s = 0;
-  const hMatch = str.match(/(\d+)\s*h/i);
-  const mMatch = str.match(/(\d+)\s*m/i);
-  const sMatch = str.match(/(\d+)\s*s/i);
-  if (hMatch) h = parseInt(hMatch[1], 10);
-  if (mMatch) m = parseInt(mMatch[1], 10);
-  if (sMatch) s = parseInt(sMatch[1], 10);
-
-  const tot = h * 3600 + m * 60 + s;
-  return tot > 0 ? tot : Number.MAX_SAFE_INTEGER;
+  const s = str.toLowerCase();
+  if (s.includes("ended")) return Number.MAX_SAFE_INTEGER;
+  const d = /(\d+)\s*d/.exec(s)?.[1] ?? 0;
+  const h = /(\d+)\s*h/.exec(s)?.[1] ?? 0;
+  const m = /(\d+)\s*m/.exec(s)?.[1] ?? 0;
+  const sec = /(\d+)\s*s/.exec(s)?.[1] ?? 0;
+  return (parseInt(d) || 0) * 86400 + (parseInt(h) || 0) * 3600 + (parseInt(m) || 0) * 60 + (parseInt(sec) || 0) || Number.MAX_SAFE_INTEGER;
 }
 
-function ensureControlsExist() {
-  const controls = document.querySelector(".controls");
-  if (!controls) return;
-
-  // Pokémon filter select
-  if (!document.getElementById("pokemonFilter")) {
-    const sel = document.createElement("select");
-    sel.id = "pokemonFilter";
-    sel.innerHTML = `
-      <option value="psaPokemon">Show only PSA Pokémon</option>
-      <option value="pokemon">Show only Pokémon</option>
-      <option value="psaAll">Show all PSA</option>
-      <option value="all">Show all auctions</option>
-    `;
-    controls.appendChild(sel);
-  }
-
-  // Page size select
-  if (!document.getElementById("pageSize")) {
-    const sel = document.createElement("select");
-    sel.id = "pageSize";
-    [5,10,25,50,75,100].forEach(n => {
-      const opt = document.createElement("option");
-      opt.value = String(n);
-      opt.textContent = `${n} per page`;
-      sel.appendChild(opt);
-    });
-    controls.appendChild(sel);
+async function loadData() {
+  try {
+    const res = await fetch("/items");
+    const data = await res.json();
+    allListings = Array.isArray(data) ? data : [];
+    // Normalize/ensure timeLeftSeconds exists
+    for (const it of allListings) {
+      if (!Number.isFinite(it.timeLeftSeconds)) {
+        it.timeLeftSeconds = parseTimeToSeconds(it.timeLeft);
+      }
+    }
+    // Sort once globally (server already does it, this is a safety net)
+    allListings.sort((a, b) => (a.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER) - (b.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER));
+    currentPage = 1;
+    // apply default filters if first load
+    const pf = document.getElementById("pokemonFilter");
+    if (pf && !pf.dataset._initialized) {
+      pf.value = "psaPokemon";
+      pf.dataset._initialized = "1";
+    }
+    const ps = document.getElementById("pageSize");
+    if (ps && !ps.dataset._initialized) {
+      ps.value = "25";
+      pageSize = 25;
+      ps.dataset._initialized = "1";
+    }
+    renderListings();
+  } catch (err) {
+    console.error("Failed to load data:", err);
   }
 }
 
-// ---------- Data pipeline ----------
-function getFilteredSorted() {
-  const search = state.search.toLowerCase();
-  const store = state.store;
+function renderListings() {
+  const searchTerm = (document.getElementById("searchBox")?.value || "").toLowerCase();
+  const storeFilter = document.getElementById("storeSelect")?.value || "";
+  const pokemonFilter = document.getElementById("pokemonFilter")?.value || "all";
+  pageSize = parseInt(document.getElementById("pageSize")?.value || pageSize, 10);
 
-  let out = state.all.filter(item => {
-    if (search && !item.title?.toLowerCase().includes(search)) return false;
-    if (store && item.store !== store) return false;
+  let filtered = allListings.filter((item) => {
+    if (searchTerm && !item.title.toLowerCase().includes(searchTerm)) return false;
+    if (storeFilter && item.store !== storeFilter) return false;
 
-    const titleLower = (item.title || "").toLowerCase();
+    const titleLower = item.title.toLowerCase();
     const isPokemon = titleLower.includes("pokemon") || titleLower.includes("pokémon");
     const isPSAinTitle = titleLower.includes("psa");
 
-    switch (state.pokemonFilter) {
+    switch (pokemonFilter) {
       case "pokemon":
         return isPokemon;
       case "psaPokemon":
-        return isPokemon && isPSAinTitle;      // PSA + Pokémon in TITLE
+        return isPokemon && isPSAinTitle; // both must be in title
       case "psaAll":
-        return isPSAinTitle;                   // any PSA in title
+        return isPSAinTitle; // only requires "psa" in title
       case "all":
       default:
         return true;
     }
   });
 
-  // ✅ GLOBAL sort (ending soonest first) BEFORE paginating
-  out.sort((a, b) => parseTimeToSeconds(a.timeLeft) - parseTimeToSeconds(b.timeLeft));
+  // Rely on precomputed numeric field to sort (global)
+  filtered.sort((a, b) => (a.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER) - (b.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER));
 
-  return out;
-}
+  // pagination
+  const totalPages = Math.ceil(filtered.length / pageSize) || 1;
+  currentPage = Math.min(Math.max(1, currentPage), totalPages);
 
-function paginate(list) {
-  const totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
-  if (state.page > totalPages) state.page = totalPages;
+  const start = (currentPage - 1) * pageSize;
+  const end = start + pageSize;
+  const pageItems = filtered.slice(start, end);
 
-  const start = (state.page - 1) * state.pageSize;
-  const end = start + state.pageSize;
-  return { totalPages, pageItems: list.slice(start, end) };
-}
-
-// ---------- Rendering ----------
-function render() {
-  const list = getFilteredSorted();
-  const { totalPages, pageItems } = paginate(list);
-
-  // Cards
-  const root = document.getElementById("listings");
-  root.innerHTML = "";
+  // render cards
+  const listings = document.getElementById("listings");
+  listings.innerHTML = "";
   for (const item of pageItems) {
     const card = document.createElement("a");
     card.href = item.url;
@@ -124,11 +101,11 @@ function render() {
 
     const title = document.createElement("div");
     title.className = "title";
-    title.textContent = item.title || "";
+    title.textContent = item.title;
 
     const price = document.createElement("div");
     price.className = "price";
-    price.textContent = item.price || "";
+    price.textContent = item.price;
 
     const sub = document.createElement("div");
     sub.className = "sub";
@@ -139,148 +116,121 @@ function render() {
     meta.appendChild(sub);
     card.appendChild(img);
     card.appendChild(meta);
-    root.appendChild(card);
+    listings.appendChild(card);
   }
 
   renderPagination(totalPages);
 }
 
 function renderPagination(totalPages) {
-  const container = document.getElementById("pagination");
-  container.innerHTML = "";
+  const pagination = document.getElementById("pagination");
+  if (!pagination) return;
+  pagination.innerHTML = "";
 
-  const makeBtn = (txt, page, active = false) => {
-    const b = document.createElement("button");
-    b.textContent = String(txt);
-    if (active) b.classList.add("active");
-    b.addEventListener("click", () => {
-      state.page = page;
-      render();
+  const makeBtn = (text, page, active = false) => {
+    const btn = document.createElement("button");
+    btn.textContent = text;
+    if (active) btn.classList.add("active");
+    btn.addEventListener("click", () => {
+      currentPage = page;
+      renderListings();
+      window.scrollTo({ top: 0, behavior: "instant" });
     });
-    return b;
+    return btn;
   };
 
-  const maxAround = 2;
+  // Prev
+  if (currentPage > 1) pagination.appendChild(makeBtn("⟨", currentPage - 1));
 
-  if (state.page > 1) container.appendChild(makeBtn("⟨", state.page - 1));
+  // Always 1
+  pagination.appendChild(makeBtn("1", 1, currentPage === 1));
 
-  // Always show 1
-  container.appendChild(makeBtn(1, 1, state.page === 1));
-
-  let start = Math.max(2, state.page - maxAround);
-  let end = Math.min(totalPages - 1, state.page + maxAround);
+  const total = totalPages;
+  const start = Math.max(2, currentPage - 2);
+  const end = Math.min(total - 1, currentPage + 2);
 
   if (start > 2) {
     const span = document.createElement("span");
     span.textContent = "...";
-    container.appendChild(span);
+    pagination.appendChild(span);
   }
 
   for (let i = start; i <= end; i++) {
-    container.appendChild(makeBtn(i, i, i === state.page));
+    pagination.appendChild(makeBtn(String(i), i, i === currentPage));
   }
 
-  if (end < totalPages - 1) {
+  if (end < total - 1) {
     const span = document.createElement("span");
     span.textContent = "...";
-    container.appendChild(span);
+    pagination.appendChild(span);
   }
 
-  if (totalPages > 1) {
-    container.appendChild(makeBtn(totalPages, totalPages, state.page === totalPages));
+  if (total > 1) {
+    pagination.appendChild(makeBtn(String(total), total, currentPage === total));
   }
 
-  if (state.page < totalPages) container.appendChild(makeBtn("⟩", state.page + 1));
-
-  // Jump-to-page
-  if (totalPages > 6) {
+  if (total > 6) {
     const input = document.createElement("input");
     input.type = "number";
     input.placeholder = "Page";
     input.min = 1;
-    input.max = totalPages;
+    input.max = total;
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
-        const v = parseInt(input.value, 10);
-        if (v >= 1 && v <= totalPages) {
-          state.page = v;
-          render();
+        const val = parseInt(input.value, 10);
+        if (val >= 1 && val <= total) {
+          currentPage = val;
+          renderListings();
+          window.scrollTo({ top: 0, behavior: "instant" });
         }
       }
     });
-    container.appendChild(input);
+    pagination.appendChild(input);
   }
+
+  // Next
+  if (currentPage < totalPages) pagination.appendChild(makeBtn("⟩", currentPage + 1));
 }
 
-// ---------- Events ----------
-function attachEvents() {
-  const searchEl = document.getElementById("searchBox");
-  if (searchEl) {
-    searchEl.addEventListener("input", () => {
-      state.search = searchEl.value || "";
-      state.page = 1;
-      render();
-    });
-  }
+/* Controls that already exist in your HTML:
+   - #searchBox
+   - #storeSelect
+   - #pokemonFilter  (values: all, pokemon, psaPokemon, psaAll)
+   - #pageSize       (values: 5,10,25,50,75,100)
+*/
 
-  const storeEl = document.getElementById("storeSelect");
-  if (storeEl) {
-    storeEl.addEventListener("change", () => {
-      state.store = storeEl.value || "";
-      state.page = 1;
-      render();
-    });
-  }
-
-  const pokemonEl = document.getElementById("pokemonFilter");
-  if (pokemonEl) {
-    // sync default
-    pokemonEl.value = state.pokemonFilter;
-    pokemonEl.addEventListener("change", () => {
-      state.pokemonFilter = pokemonEl.value;
-      state.page = 1;        // always go back to soonest page
-      render();
-    });
-  }
-
-  const pageSizeEl = document.getElementById("pageSize");
-  if (pageSizeEl) {
-    // sync default
-    pageSizeEl.value = String(state.pageSize);
-    pageSizeEl.addEventListener("change", () => {
-      state.pageSize = parseInt(pageSizeEl.value, 10) || 25;
-      state.page = 1;        // always go back to page 1 on size change
-      render();
-    });
-  }
-}
-
-// ---------- Data load ----------
-async function loadData() {
-  try {
-    const res = await fetch("/items");
-    const data = await res.json();
-    state.all = Array.isArray(data) ? data : [];
-    // Always reset to page 1 on new data so earliest is shown first
-    state.page = 1;
-    render();
-  } catch (e) {
-    console.error("Failed to load data:", e);
-  }
-}
-
-// ---------- Init ----------
 window.addEventListener("DOMContentLoaded", () => {
-  // Make sure controls we rely on exist
-  ensureControlsExist();
+  // defaults
+  const pf = document.getElementById("pokemonFilter");
+  if (pf) pf.value = "psaPokemon";
 
-  // Attach listeners AFTER controls are present
-  attachEvents();
+  const ps = document.getElementById("pageSize");
+  if (ps) {
+    ps.value = "25";
+    pageSize = 25;
+  }
 
-  // Render empty state quickly, then load
-  render();
-  loadData();
+  // listeners
+  document.getElementById("searchBox")?.addEventListener("input", () => {
+    currentPage = 1;
+    renderListings();
+  });
+  document.getElementById("storeSelect")?.addEventListener("change", () => {
+    currentPage = 1;
+    renderListings();
+  });
+  document.getElementById("pokemonFilter")?.addEventListener("change", () => {
+    currentPage = 1;
+    renderListings();
+  });
+  document.getElementById("pageSize")?.addEventListener("change", (e) => {
+    pageSize = parseInt(e.target.value, 10);
+    currentPage = 1;
+    renderListings();
+  });
 
-  // Refresh data periodically (keeps order correct)
-  setInterval(loadData, 60_000);
+  renderListings();
 });
+
+loadData();
+setInterval(loadData, 60000);

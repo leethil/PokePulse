@@ -73,7 +73,29 @@ function renderListings() {
   });
 
   // Rely on precomputed numeric field to sort (global)
-  filtered.sort((a, b) => (a.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER) - (b.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER));
+  // 🧩 Sort based on selected option
+const sortSelect = document.getElementById("sortSelect");
+const sortMode = sortSelect ? sortSelect.value : "endingSoonest";
+
+filtered.sort((a, b) => {
+  const tA = a.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER;
+  const tB = b.timeLeftSeconds ?? Number.MAX_SAFE_INTEGER;
+  const bidsA = parseInt(a.bids) || 0;
+  const bidsB = parseInt(b.bids) || 0;
+  const priceA = parseFloat((a.price || "").replace(/[^0-9.]/g, "")) || 0;
+  const priceB = parseFloat((b.price || "").replace(/[^0-9.]/g, "")) || 0;
+
+  switch (sortMode) {
+    case "mostBids":
+      return bidsB - bidsA; // highest bids first
+    case "highestPrice":
+      return priceB - priceA; // highest price first
+    case "endingSoonest":
+    default:
+      return tA - tB; // ending soonest first
+  }
+});
+
 
   // pagination
   const totalPages = Math.ceil(filtered.length / pageSize) || 1;
@@ -228,6 +250,13 @@ window.addEventListener("DOMContentLoaded", () => {
     currentPage = 1;
     renderListings();
   });
+
+  // 🧩 Sort selector listener
+document.getElementById("sortSelect")?.addEventListener("change", () => {
+  currentPage = 1;
+  renderListings();
+});
+
 
   renderListings();
 });

@@ -38,11 +38,13 @@ header p {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: 0.8rem;
   background: #fff;
   padding: 0.8rem 1rem;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
+
 
 .controls input,
 .controls select,
