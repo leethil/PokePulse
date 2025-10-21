@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PokePulse</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>PokePulse</h1>
+    <p>Live eBay Pokémon Auction Feed</p>
+  </header>
+
+  <div class="controls">
+    <!-- 🔍 Search box -->
+    <input type="text" id="searchBox" placeholder="Search by title...">
+
+    <!-- 🏪 Store filter -->
+    <select id="storeSelect">
+      <option value="">All Stores</option>
+      <option value="psa">PSA</option>
+      <option value="probstein123">Probstein123</option>
+      <option value="zandgemporium">Zandgemporium</option>
+    </select>
+
+<!-- 🃏 Filter dropdown -->
+<select id="pokemonFilter">
+  <option value="all">Show All</option>
+  <option value="pokemon">Show Only Pokémon</option>
+  <option value="psaPokemon" selected>Show Only PSA Pokémon</option>
+  <option value="psaAll">Show All PSA</option>
+</select>
+
+
+    <!-- 📄 Page size selector -->
+    <select id="pageSize">
+      <option value="5">5 per page</option>
+      <option value="10">10 per page</option>
+      <option value="25" selected>25 per page</option>
+      <option value="50">50 per page</option>
+      <option value="75">75 per page</option>
+      <option value="100">100 per page</option>
+    </select>
+  </div>
+
+  <!-- 🧾 Listings Grid -->
+  <div id="listings" class="grid"></div>
+
+  <!-- 📄 Pagination controls -->
+  <div id="pagination"></div>
+
+  <footer>
+    PokePulse © 2025
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

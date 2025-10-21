@@ -1,0 +1,28 @@
+# Node and dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build artifacts
+dist/
+.vercel/
+.next/
+out/
+
+# Local data
+public/data/
+data/
+*.log
+
+# Environment / secrets
+proxies.txt
+.env
+.env.local
+.env.production
+.env.development
+
+# Puppeteer / Chromium cache
+.cache/
+.chrome/
+.chromium/
